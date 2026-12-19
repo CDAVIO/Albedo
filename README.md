@@ -1,6 +1,7 @@
 <p align="center"><img src="logo.svg" width="96" alt="Albedo logo"></p>
 <h1 align="center">Albedo</h1>
 <p align="center">Read the color of real things.</p>
+<p align="center"><a href="https://cdavio.github.io/Albedo/"><strong>Open Albedo</strong></a></p>
 
 ![A scanned color filling the screen, with its HEX code](images/scan.png)
 
@@ -9,6 +10,10 @@ Hold an object up to your laptop camera. The screen lights it, measures what com
 The name is the scientific term for how much light a surface reflects.
 
 ## Run it
+
+Open <https://cdavio.github.io/Albedo/> in Chrome or Safari. There is nothing to install.
+
+### On your own computer
 
 Albedo is one HTML file with no dependencies. Browsers only allow camera access on `localhost` or `https`, so it needs a local server.
 
