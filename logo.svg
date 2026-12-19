@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Albedo">
+  <defs>
+    <linearGradient id="g" x1="30" y1="14" x2="98" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8FD0FF"/>
+      <stop offset=".5" stop-color="#FFC2B0"/>
+      <stop offset="1" stop-color="#F2B63C"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="56" fill="#101114"/>
+  <circle cx="64" cy="46" r="38" fill="url(#g)"/>
+  <circle cx="64" cy="27" r="19" fill="#fff"/>
+</svg>

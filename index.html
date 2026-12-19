@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Albedo | Read the color of real things</title>
+<meta name="description" content="Hold an object up to your camera. The screen lights it, measures the reflection and turns into its color.">
+<meta name="theme-color" content="#DCE8F5">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+:root { --ink: 16, 17, 20; --base: #DCE8F5; --pad: clamp(18px, 2.6vw, 36px); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--base); color: rgb(var(--ink));
+  font: 400 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; transition: color .15s;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 4px; border-radius: 6px; }
+[hidden] { display: none !important; }
+#light { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#stage { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: var(--pad); }
+
+.intro { max-width: 460px; }
+.intro .mark { width: 84px; height: 84px; display: block; margin: 0 auto 22px; }
+.intro h1 { font-size: clamp(44px, 6vw, 68px); line-height: 1; font-weight: 600; letter-spacing: -.045em; }
+.intro p { font-size: 18px; margin: 16px auto 28px; max-width: 24em; text-wrap: balance; }
+.intro .go { display: flex; flex-wrap: wrap; gap: 12px 22px; justify-content: center; align-items: center; }
+.primary { background: #101114; color: #fff; border-radius: 999px; padding: 13px 24px; font-weight: 500; transition: transform .2s; }
+.primary:hover { transform: scale(1.03); }
+.quiet { padding: 13px 4px; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; text-decoration-color: rgba(var(--ink), .35); }
+.quiet:hover { text-decoration-color: currentColor; }
+.intro small { display: block; margin-top: 26px; font-size: 13px; color: rgba(var(--ink), .72); text-wrap: balance; }
+.intro .error { margin: 0 auto 22px; font-size: 15px; font-weight: 500; }
+
+.status { font-size: 19px; font-weight: 500; letter-spacing: -.01em; position: relative; }
+.status .hint { font-size: 14px; font-weight: 400; margin-top: 6px; color: rgba(var(--ink), .75); }
+.bar { width: 220px; height: 2px; margin: 18px auto 0; overflow: hidden; opacity: 0; transition: opacity .25s; border-radius: 2px; }
+.bar.on { opacity: 1; background: rgba(var(--ink), .14); }
+.bar i { display: block; height: 100%; background: rgb(var(--ink)); transform-origin: 0 50%; transform: scaleX(0); }
+
+.toast {
+  position: fixed; left: 50%; top: calc(50% - 64px); transform: translate(-50%, 6px); opacity: 0; pointer-events: none;
+  padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  background: rgba(255,255,255,.3); border: 1px solid rgba(255,255,255,.45);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); transition: opacity .25s, transform .25s;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+footer { position: fixed; left: 0; right: 0; bottom: 0; padding: var(--pad); padding-bottom: max(var(--pad), env(safe-area-inset-bottom)); transition: opacity .3s; }
+body[data-phase="lit"] footer, body[data-phase="dark"] footer, body[data-phase="reveal"] footer { opacity: 0; pointer-events: none; }
+.value { margin-bottom: clamp(18px, 3vh, 30px); }
+.hex { display: block; font-size: clamp(44px, 6.4vw, 92px); line-height: 1; font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; padding: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-top: 10px; font-size: 14px; }
+.facts button { padding: 4px 0; }
+.facts button:hover, .tools button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.row { display: flex; align-items: center; gap: 14px 28px; padding-top: 14px; border-top: 1px solid rgba(var(--ink), .22); }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.brand svg { width: 22px; height: 22px; }
+.brand span { font-weight: 400; }
+.scans { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 5px; list-style: none; }
+.scans::-webkit-scrollbar { display: none; }
+.scans button { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(var(--ink), .5); display: block; transition: transform .2s; }
+.scans button:hover { transform: scale(1.15); }
+.scans button:focus-visible { outline-offset: 2px; border-radius: 50%; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; }
+.tools button { padding: 5px 0; white-space: nowrap; }
+
+#view { position: fixed; top: var(--pad); right: var(--pad); width: 168px; aspect-ratio: 4/3; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255,255,255,.5); }
+#view video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+#view::after { content: ""; position: absolute; inset: 25%; border: 1.5px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+#view.off { opacity: 0; pointer-events: none; }
+body[data-phase="lit"] #view, body[data-phase="dark"] #view, body[data-phase="reveal"] #view { opacity: 0; }
+
+.tone { display: flex; align-items: center; gap: 10px; }
+.tone input { -webkit-appearance: none; appearance: none; width: 132px; height: 24px; background: none; cursor: pointer; }
+.tone input::-webkit-slider-runnable-track { height: 2px; border-radius: 2px; background: rgba(var(--ink), .4); }
+.tone input::-moz-range-track { height: 2px; border-radius: 2px; background: rgba(var(--ink), .4); }
+.tone input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%; background: rgb(var(--ink)); }
+.tone input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: rgb(var(--ink)); }
+.tone input:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 4px; border-radius: 6px; }
+
+@media (max-width: 760px) {
+  .row { flex-wrap: wrap; }
+  .scans { order: 3; flex: 1 0 100%; }
+  .tools { gap: 2px 16px; }
+  #view { width: 120px; }
+}
+@media (max-height: 480px) { .intro .mark { display: none; } .intro small { margin-top: 12px; } .intro p { margin: 10px auto 16px; } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
+</style>
+</head>
+<body data-phase="intro">
+<canvas id="light" aria-hidden="true"></canvas>
+
+<main id="stage">
+  <section class="intro" id="intro">
+    <svg class="mark" viewBox="0 0 128 128" aria-hidden="true">
+      <defs><linearGradient id="g" x1="30" y1="14" x2="98" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8FD0FF"/><stop offset=".5" stop-color="#FFC2B0"/><stop offset="1" stop-color="#F2B63C"/></linearGradient></defs>
+      <circle cx="64" cy="64" r="56" fill="#101114"/><circle cx="64" cy="46" r="38" fill="url(#g)"/><circle cx="64" cy="27" r="19" fill="#fff"/>
+    </svg>
+    <h1>Albedo</h1>
+    <p>Hold an object up to your camera. The screen lights it, then turns into its color.</p>
+    <div class="error" id="error" role="alert" hidden></div>
+    <div class="go">
+      <button class="primary" id="start">Turn on camera</button>
+      <button class="quiet" id="sample">Try a sample</button>
+    </div>
+    <small>Each scan flashes the screen white and black. Video never leaves this device.</small>
+  </section>
+
+  <section class="status" id="status" hidden>
+    <div aria-live="polite"><div id="say"></div><div class="hint" id="hint"></div></div>
+    <div class="bar" id="bar"><i></i></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+<div id="view" class="off"><video id="cam" playsinline muted></video></div>
+
+<footer id="footer" hidden>
+  <div class="value" id="value" hidden>
+    <button class="hex" id="hex" title="Copy HEX"></button>
+    <div class="facts"><span id="name" style="padding:4px 0;font-weight:500"></span><button id="rgb" title="Copy RGB"></button><button id="hsl" title="Copy HSL"></button>
+      <label class="tone">Brightness <input type="range" id="tone" min="-2.5" max="1.5" step="0.05" value="0"></label></div>
+  </div>
+  <div class="row">
+    <div class="brand">
+      <svg viewBox="0 0 128 128" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M64 8a56 56 0 1 0 0 112A56 56 0 1 0 64 8ZM64 8a38 38 0 1 1 0 76A38 38 0 1 1 64 8Z"/><circle cx="64" cy="27" r="19"/></svg>
+      <div>Albedo <span>by CDAV.IO</span></div>
+    </div>
+    <ul class="scans" id="scans" aria-label="Scanned colors"></ul>
+    <div class="tools">
+      <button id="copyAll" hidden>Copy palette</button>
+      <button id="clear" hidden>Clear</button>
+      <button id="white">Set white</button>
+      <button id="peek" aria-pressed="false">Show camera</button>
+      <button id="full">Full screen</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- color ---------- */
+const toLin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const toSrgb = v => Math.round(255 * clamp(v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
+const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+const hexOf = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function oklab(rgb) {
+  const [r, g, b] = rgb.map(toLin);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+  const m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+  const s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
+}
+function hslOf([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+  let h = 0;
+  if (d) h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(h * 60) % 360, Math.round(d ? 100 * d / (1 - Math.abs(2 * l - 1)) : 0), Math.round(l * 100)];
+}
+const NAMES = `White FFFFFF,Snow F7F8F8,Ivory FBF6E6,Cream F6EBCB,Linen EFE4D6,Bone E0D8C8,Pearl E4E2DE,Silver C3C6C9,Ash A9ABA9,Pewter 8C9093,Steel 6E7883,Slate 55606C,Graphite 3D4147,Charcoal 2A2C30,Ink 17191D,Black 050506,
+Sand D9C3A0,Wheat E8CF98,Khaki B8A77A,Taupe 8C7B6B,Mocha 7A5C48,Coffee 54392B,Espresso 33221B,Chestnut 7E4030,Walnut 5F4535,Caramel BE8244,Tan CDA377,Camel B98F5E,Bronze A0692F,Cork B68A60,Cardboard B49469,Terracotta C4694A,Clay AE7458,Brick 9C402F,Rust A84A1E,Sienna 9A5430,
+Blush F3CFC9,Peach F8C4A4,Apricot F6AE74,Salmon F18D78,Coral F4705A,Tomato E2452F,Scarlet D12A22,Crimson B01A30,Cherry 8F1428,Burgundy 601A2B,Maroon 4B1518,
+Rose E39AA6,Pink F5A9C4,Bubblegum F57FB0,Magenta D32C86,Raspberry AE1F57,Fuchsia C933B0,Mauve B28BA6,Plum 6E2F5E,Orchid B86BC0,Lilac C9AFDF,Lavender B9B3E6,Violet 7B4BC9,Purple 5F2C96,Aubergine 38203F,
+Orange F2822A,Tangerine F0962E,Amber F0A71E,Marigold E5A22C,Honey D69A2D,Ochre B87B27,Mustard C69C2B,Gold D2AB42,Saffron F1BE3A,Sunflower F6C824,Yellow F9DE35,Lemon F7E96A,Butter F6E5A0,Straw DCC978,Olive 777329,Moss 5F6B33,
+Lime B5D33D,Pear C9D36C,Pistachio AFCB88,Sage 98A88A,Fern 5C9150,Leaf 4B9A3E,Grass 3B8334,Emerald 1E8F5A,Jade 2F9B7C,Forest 23502F,Pine 1C4038,Mint A9E0C6,Seafoam 86CDB2,Turquoise 37BFB4,Teal 177A7C,Lagoon 1F97A6,Petrol 124B58,
+Ice D3E9F2,Sky 91C9EE,Powder blue B2CFE1,Cornflower 6C98E4,Azure 2F8CE6,Cerulean 2277B4,Denim 3E628E,Cobalt 1F4CA8,Royal blue 2B51CF,Sapphire 1B3A86,Indigo 37338A,Navy 182850,Midnight 11182E,Dusty blue 7C95AE,Periwinkle 929EE6`
+  .split(',').map(s => { s = s.trim(); const i = s.lastIndexOf(' '); return [s.slice(0, i), oklab(rgbOf('#' + s.slice(i + 1)))]; });
+function nameOf(rgb) {
+  const a = oklab(rgb); let best = '', d = 9;
+  for (const [n, b] of NAMES) { const e = (a[0] - b[0]) ** 2 + 2 * (a[1] - b[1]) ** 2 + 2 * (a[2] - b[2]) ** 2; if (e < d) { d = e; best = n; } }
+  return best;
+}
+
+/* ---------- the screen as a lamp ---------- */
+const PEARL = [214, 229, 246], FLASH = [150, 186, 236];
+const lamp = { a: PEARL, b: PEARL, r: 0, white: 0, dark: 0, glow: 1, dirty: true };
+const gl = $('light').getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+let draw = () => {};
+if (gl) {
+  const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+  const fs = `precision highp float;
+uniform vec2 res; uniform vec3 a, b; uniform float r, white, dark, glow, t;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 surface(vec3 c, vec2 p){
+  float breathe = 1. + .05 * sin(t * .9);
+  float d = length(p * vec2(.55, 1.)) / breathe;
+  float drift = .05 * sin(p.x * 2.2 + t * .25);
+  vec3 col = mix(c, mix(c, vec3(1., .80, .76), .62), glow * .8 * smoothstep(.62, .12, d + drift));
+  col = mix(col, vec3(.67, .85, 1.), glow * .85 * smoothstep(.33, .05, d));
+  return mix(col, vec3(1.), glow * smoothstep(.15, .0, d));
+}
+void main(){
+  vec2 p = vec2((gl_FragCoord.x - .5 * res.x) / res.y, 1. - gl_FragCoord.y / res.y);
+  float ang = atan(p.x, p.y + .001);
+  float dist = length(p * vec2(.82, 1.)) + .018 * sin(ang * 3. + t * 1.4) + .010 * sin(ang * 7. - t);
+  float s = dist - r;
+  float on = step(.001, r);
+  float bend = on * exp(-pow(s / .10, 2.)) * .09;
+  vec2 q = p - normalize(p + vec2(0., .0001)) * bend;
+  float inside = on * smoothstep(.012, -.012, s);
+  vec3 col = mix(surface(a, q), surface(b, q), inside);
+  vec3 rim = vec3(exp(-pow((s + .016) / .026, 2.)), exp(-pow(s / .024, 2.)), exp(-pow((s - .016) / .028, 2.)));
+  col = mix(col, vec3(1.), on * rim * .92);
+  col += on * .16 * exp(-pow(s / .11, 2.)) * vec3(.75, .9, 1.);
+  col = mix(col, vec3(1.), white);
+  col *= 1. - dark;
+  gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
+}`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+  if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p');
+    gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0);
+    const u = {}; for (const n of ['res', 'a', 'b', 'r', 'white', 'dark', 'glow', 't']) u[n] = gl.getUniformLocation(pr, n);
+    const size = () => {
+      const k = Math.min(devicePixelRatio || 1, 1.5);
+      gl.canvas.width = Math.round(innerWidth * k); gl.canvas.height = Math.round(innerHeight * k);
+      gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    };
+    size(); addEventListener('resize', size);
+    draw = now => {
+      gl.uniform2f(u.res, gl.canvas.width, gl.canvas.height);
+      gl.uniform3fv(u.a, lamp.a.map(v => v / 255)); gl.uniform3fv(u.b, lamp.b.map(v => v / 255));
+      gl.uniform1f(u.r, lamp.r); gl.uniform1f(u.white, lamp.white); gl.uniform1f(u.dark, lamp.dark);
+      gl.uniform1f(u.glow, lamp.glow); gl.uniform1f(u.t, calm ? 0 : now / 1000);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+  } else $('light').hidden = true;
+  gl.canvas.addEventListener('webglcontextlost', () => { $('light').hidden = true; draw = () => {}; });
+} else $('light').hidden = true;
+
+/* Plain CSS background, used when WebGL is not available. */
+function plain() {
+  const c = lamp.dark > .5 ? [0, 0, 0] : lamp.white > .5 ? [255, 255, 255] : lamp.r > .6 ? lamp.b : lamp.a;
+  const h = hexOf(c.map(Math.round));
+  if (plain.last !== h) document.documentElement.style.setProperty('--base', plain.last = h);
+}
+const tweens = new Map();
+function tween(key, to, ms, ease = x => x * x * (3 - 2 * x)) {
+  const from = lamp[key], t0 = performance.now();
+  tweens.get(key)?.done();
+  return new Promise(done => tweens.set(key, { done, step(now) {
+    const x = ms ? clamp((now - t0) / ms) : 1;
+    lamp[key] = from + (to - from) * ease(x);
+    if (x === 1) { tweens.delete(key); done(); }
+  } }));
+}
+function frame(now) {
+  for (const t of [...tweens.values()]) t.step(now);
+  plain(); draw(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function ink(rgb) {
+  const l = lum(rgb.map(toLin));
+  const light = 1.05 / (l + .05) > (l + .05) / .0555;
+  document.documentElement.style.setProperty('--ink', light ? '255, 255, 255' : '16, 17, 20');
+}
+async function reveal(rgb) {
+  phase('reveal');
+  lamp.b = rgb;
+  ink(rgb);
+  if (calm || $('light').hidden) { lamp.a = rgb; lamp.r = 0; return; }
+  const far = Math.hypot(.82 * innerWidth / innerHeight / 2, 1) + .3;
+  lamp.r = .002;
+  await tween('r', far, 1150, x => x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2);
+  lamp.a = rgb; lamp.r = 0;
+}
+
+/* ---------- interface ---------- */
+let mode = 'intro', busy = false, current = null, calibrating = false;
+const phase = p => document.body.dataset.phase = p;
+function say(text, hint = '') { $('say').textContent = text; $('hint').textContent = hint; }
+function progress(to, ms) {
+  const i = $('bar').firstElementChild;
+  $('bar').classList.toggle('on', to > 0);
+  i.style.transition = ms ? `transform ${ms}ms linear` : 'none';
+  i.style.transform = `scaleX(${to})`;
+}
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 1500);
+}
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); toast(label + ' copied'); }
+  catch { toast('Copy was blocked by the browser'); }
+}
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('albedo.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('albedo.' + k, JSON.stringify(v)); } catch {} }
+};
+let scans = store.get('scans', []), whiteRef = store.get('white', null);
+
+function showColor(rgb) {
+  current = hexOf(rgb);
+  const [h, s, l] = hslOf(rgb);
+  $('hex').textContent = current;
+  $('name').textContent = nameOf(rgb);
+  $('rgb').textContent = `rgb(${rgb.join(', ')})`;
+  $('hsl').textContent = `hsl(${h}, ${s}%, ${l}%)`;
+  $('value').hidden = false;
+  document.querySelector('meta[name=theme-color]').content = current;
+}
+/* Cameras pick their own exposure, so brightness can be matched by eye. Hue stays as measured. */
+let toneBase = null;
+function setBase(rgb) { toneBase = rgb.map(toLin); $('tone').value = 0; }
+$('tone').oninput = () => {
+  if (busy) return;
+  let c = toneBase.map(v => v * 2 ** $('tone').value);
+  const top = Math.max(...c); if (top > 1) c = c.map(v => v / top);
+  const rgb = c.map(toSrgb), at = scans.indexOf(current);
+  showColor(rgb); lamp.a = rgb; ink(rgb);
+  if (at >= 0) scans[at] = current;
+  watch.reset(1200);
+};
+$('tone').onchange = () => { scans = [...new Set(scans)]; store.set('scans', scans); showScans(); };
+function showScans() {
+  $('scans').replaceChildren(...scans.map(h => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.style.background = h; b.title = h; b.setAttribute('aria-label', `${nameOf(rgbOf(h))}, ${h}`);
+    b.onclick = async () => { if (busy || h === current) return; busy = true; showColor(rgbOf(h)); setBase(rgbOf(h)); say(''); await reveal(rgbOf(h)); settle(); };
+    li.append(b); return li;
+  }));
+  $('copyAll').hidden = $('clear').hidden = !scans.length;
+}
+function showWhite() { $('white').textContent = calibrating ? 'Cancel white' : whiteRef ? 'Reset white' : 'Set white'; }
+function idleText() {
+  if (calibrating) return say('Hold up a sheet of white paper', 'It becomes the reference for every scan');
+  if (mode === 'sample') return say('Ready for the next one', 'Press Space or tap for another sample');
+  current ? say('Ready for the next one', 'Too light or too dark? Adjust the brightness below') : say('Hold something up to the camera', 'Close to the lens. Press Space or tap to scan now');
+}
+function settle() { busy = false; phase('idle'); progress(0); idleText(); watch.reset(1200); }
+
+/* ---------- camera ---------- */
+const video = $('cam'), GW = 16, GH = 12;
+const grid = Object.assign(document.createElement('canvas'), { width: GW, height: GH }).getContext('2d', { willReadFrequently: true });
+/* Averages the middle half of the picture into a 16 x 12 grid. */
+function look() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || video.readyState < 2) return null;
+  grid.imageSmoothingQuality = 'high';
+  grid.drawImage(video, w / 4, h / 4, w / 2, h / 2, 0, 0, GW, GH);
+  return grid.getImageData(0, 0, GW, GH).data;
+}
+const cellDiff = (a, b, i) => (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3;
+function changed(a, b, limit) { let n = 0; for (let i = 0; i < a.length; i += 4) if (cellDiff(a, b, i) > limit) n++; return n / (GW * GH); }
+function motion(a, b) { let n = 0; for (let i = 0; i < a.length; i += 4) n += cellDiff(a, b, i); return n / (GW * GH); }
+/* Motion between two lit pictures, after matching their overall exposure. */
+function moved(a, b) { const k = bright(a) / Math.max(bright(b), 1); return motion(a, b.map((v, i) => i % 4 === 3 ? v : Math.min(255, v * k))); }
+/* Pattern match that ignores overall brightness, so a new screen color does not look like a new object. */
+function alike(a, b) {
+  const la = [], lb = [];
+  for (let i = 0; i < a.length; i += 4) { la.push(a[i] + 2 * a[i + 1] + a[i + 2]); lb.push(b[i] + 2 * b[i + 1] + b[i + 2]); }
+  const ma = la.reduce((x, y) => x + y) / la.length, mb = lb.reduce((x, y) => x + y) / lb.length;
+  let ab = 0, aa = 0, bb = 0;
+  la.forEach((v, i) => { const x = v - ma, y = lb[i] - mb; ab += x * y; aa += x * x; bb += y * y; });
+  return ab / Math.sqrt(aa * bb + 1) > .7;
+}
+
+/* Waits for something new to enter the picture and stay still. */
+const watch = {
+  ref: null, empty: null, last: null, still: 0, hold: 0, misses: 0,
+  reset(delay, ref = null) { this.ref = ref; this.last = null; this.asked = false; this.still = 0; this.hold = performance.now() + delay; },
+  tick() {
+    if (mode !== 'camera' || busy || document.hidden || performance.now() < this.hold) return;
+    const now = look(); if (!now) return;
+    if (!this.ref) { this.ref = now; this.empty ??= now; }
+    if (!this.last) { this.last = now; return; }
+    this.still = motion(now, this.last) < 5 ? this.still + 1 : 0;
+    this.last = now;
+    /* The second test catches gray and white objects that match the room in brightness but not in pattern. */
+    const isNew = changed(now, this.ref, 22) > .6 || (changed(now, this.ref, 9) > .5 && !alike(now, this.ref));
+    if (!isNew) { if (this.still > 12) for (let i = 0; i < now.length; i++) this.ref[i] += (now[i] - this.ref[i]) * .2; if (this.asked) { this.asked = false; idleText(); } return; }
+    if (this.still < 3) return;
+    if (alike(now, this.empty)) { if (this.still > 5) { this.ref = this.empty = now; if (this.asked) { this.asked = false; idleText(); } } return; }
+    if (!this.asked) { this.asked = true; say('Hold still'); }
+    if (this.still > 8) { this.asked = false; if (this.misses < 3) scan(false); else { this.ref = this.empty = now; this.misses = 0; say('Press Space or tap to scan', 'Hold the object close to the lens'); } }
+  }
+};
+setInterval(() => watch.tick(), 80);
+
+async function collect(ms, skip) {
+  const out = [], t0 = performance.now();
+  while (performance.now() - t0 < ms) {
+    await wait(33);
+    if (performance.now() - t0 < skip) continue;
+    const f = look(); if (f) out.push(f);
+  }
+  return out;
+}
+const bright = f => { let n = 0; for (let i = 0; i < f.length; i += 4) n += f[i] + 2 * f[i + 1] + f[i + 2]; return n; };
+function average(frames) {
+  return Array.from({ length: GW * GH }, (_, c) => [0, 1, 2].map(k => frames.reduce((s, f) => s + toLin(f[c * 4 + k]), 0) / frames.length));
+}
+/* Light reflected by the object = lit picture minus dark picture, in linear light. */
+function measure(litFrames, darkFrames) {
+  const lit = average(litFrames);
+  /* The darkest frame comes before auto exposure starts to compensate. */
+  const dark = average([darkFrames.reduce((a, b) => bright(b) < bright(a) ? b : a)]);
+  const cells = lit.map((w, i) => ({ w, d: w.map((v, k) => Math.max(0, v - dark[i][k])) })).sort((a, b) => lum(a.d) - lum(b.d));
+  /* Drop the dim third (background, shadows) and the top tenth (glare). */
+  const keep = cells.slice(Math.floor(cells.length * .35), Math.ceil(cells.length * .9));
+  const mean = key => [0, 1, 2].map(k => keep.reduce((s, c) => s + c[key][k], 0) / keep.length);
+  const w = mean('w'), d = mean('d');
+  return { w, d, signal: lum(d) / Math.max(lum(w), 1e-4) };
+}
+function solve({ w, d, signal }) {
+  let c = signal < .05 ? w : d;
+  if (whiteRef) c = c.map((v, k) => v / whiteRef[k]);
+  /* Keep the brightness the camera saw; subtraction only corrects the hue. */
+  const k = lum(w) / Math.max(lum(c), 1e-4);
+  c = c.map(v => v * k);
+  const top = Math.max(...c); if (top > 1) c = c.map(v => v / top);
+  return c.map(toSrgb);
+}
+
+async function scan(manual) {
+  if (busy || (mode !== 'camera' && mode !== 'sample')) return;
+  busy = true;
+  const camera = mode === 'camera';
+  document.documentElement.style.setProperty('--ink', '16, 17, 20');
+  phase('lit'); say('Lighting it'); progress(.45, 950);
+  tween('white', 1, 220);
+  const lit = camera ? await collect(950, 600) : await wait(950);
+  phase('dark'); say('Measuring the room'); progress(.7, 480);
+  document.documentElement.style.setProperty('--ink', '255, 255, 255');
+  tween('dark', 1, 70);
+  const dark = camera ? await collect(480, 130) : await wait(480);
+  phase('lit'); say('Reading the color'); progress(1, 620);
+  document.documentElement.style.setProperty('--ink', '16, 17, 20');
+  tween('dark', 0, 70);
+  const again = camera ? await collect(620, 420) : await wait(620);
+
+  let rgb, problem = '';
+  if (camera) {
+    if (!lit.length || !dark.length || !again.length) problem = 'The camera stopped sending video';
+    else {
+      const m = measure(lit, dark);
+      if (moved(lit.at(-1), again.at(-1)) > 30) problem = 'It moved. Hold it still and try again';
+      else if (!manual && m.signal < .3) problem = 'Bring it closer to the lens';
+      else if (calibrating) {
+        if (m.signal < .05 || lum(m.d) <= 0 || Math.min(...m.d) <= 0) problem = 'Hold the paper closer to the lens';
+        else if (Math.max(...m.d) / Math.min(...m.d) > 1.8) problem = 'That does not look white. Use plain white paper';
+        else { const l = lum(m.d); whiteRef = m.d.map(v => v / l); store.set('white', whiteRef); }
+      } else rgb = solve(m);
+    }
+  } else rgb = nextSample();
+
+  if (problem || calibrating) {
+    if (!problem) calibrating = false;
+    showWhite();
+    ink(lamp.a);
+    tween('white', 0, 350);
+    busy = false; phase('idle'); progress(0);
+    if (problem) { watch.misses++; say(problem); } else { watch.misses = 0; idleText(); toast('White reference saved'); }
+    /* After a miss the same object may try again, up to three times. */
+    watch.reset(1400, problem ? watch.empty : null);
+    return;
+  }
+  watch.misses = 0;
+  lamp.a = FLASH; phase('reveal'); say('Got it'); progress(0);
+  tween('white', 0, 320);
+  await wait(380);
+  say('');
+  await reveal(rgb);
+  showColor(rgb); setBase(rgb);
+  scans = [current, ...scans.filter(h => h !== current)].slice(0, 24);
+  store.set('scans', scans); showScans();
+  settle();
+}
+
+/* ---------- samples, for machines without a camera ---------- */
+const SAMPLES = ['#C08A2B', '#2A4A9C', '#C2472F', '#3E7F5A', '#E8B7B0', '#5B3A7A', '#1F8E93', '#EDE3CF'];
+let sampleAt = 0;
+const nextSample = () => rgbOf(SAMPLES[sampleAt++ % SAMPLES.length]);
+
+function enter(next) {
+  mode = next;
+  $('intro').hidden = true; $('status').hidden = $('footer').hidden = false;
+  $('white').hidden = $('peek').hidden = mode === 'sample';
+  phase('idle'); showScans(); showWhite(); idleText();
+}
+function fail(text) { $('error').textContent = text; $('error').hidden = false; }
+async function startCamera() {
+  $('error').hidden = true;
+  if (!navigator.mediaDevices?.getUserMedia) return fail('The camera only works on localhost or https.');
+  $('start').disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+    video.srcObject = stream;
+    await video.play();
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      mode = 'intro'; $('intro').hidden = false; $('status').hidden = $('footer').hidden = true;
+      $('view').classList.add('off'); phase('intro'); fail('The camera was disconnected. Turn it on again to continue.');
+    });
+    enter('camera'); watch.empty = null; watch.misses = 0; watch.reset(1200);
+  } catch (e) {
+    fail(e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow it in the browser and try again.'
+      : e.name === 'NotFoundError' ? 'No camera was found on this device.'
+      : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
+      : 'The camera could not start. Try again.');
+  } finally { $('start').disabled = false; }
+}
+
+$('start').onclick = startCamera;
+$('sample').onclick = () => { enter('sample'); scan(true); };
+$('hex').onclick = () => copy(current, 'HEX');
+$('rgb').onclick = () => copy($('rgb').textContent, 'RGB');
+$('hsl').onclick = () => copy($('hsl').textContent, 'HSL');
+$('copyAll').onclick = () => copy(`:root {\n${scans.map((h, i) => `  --color-${i + 1}: ${h};`).join('\n')}\n}`, 'CSS palette');
+$('clear').onclick = () => { scans = []; store.set('scans', scans); showScans(); };
+$('white').onclick = () => {
+  if (busy) return;
+  if (calibrating) calibrating = false;
+  else if (whiteRef) { whiteRef = null; store.set('white', null); toast('White reference removed'); }
+  else calibrating = true;
+  showWhite(); idleText();
+};
+$('peek').onclick = () => {
+  const off = $('view').classList.toggle('off');
+  $('peek').textContent = off ? 'Show camera' : 'Hide camera'; $('peek').setAttribute('aria-pressed', String(!off));
+};
+if (document.documentElement.requestFullscreen) {
+  $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Full screen is not available'));
+  document.addEventListener('fullscreenchange', () => $('full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+} else $('full').hidden = true;
+$('stage').addEventListener('click', e => { if (mode !== 'intro' && !e.target.closest('button')) scan(true); });
+/* After a mouse click, hand the Space key back to the scanner. */
+addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat || mode === 'intro' || e.target.closest('button')) return;
+  e.preventDefault(); scan(true);
+});
+if (new URLSearchParams(location.search).has('sample')) $('sample').click();
+</script>
+</body>
+</html>
