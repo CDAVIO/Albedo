@@ -10,13 +10,19 @@ The name is the scientific term for how much light a surface reflects.
 
 ## Run it
 
-Albedo is one HTML file with no dependencies. Browsers only allow camera access on `localhost` or `https`, so start a local server in this folder:
+Albedo is one HTML file with no dependencies. Browsers only allow camera access on `localhost` or `https`, so it needs a local server.
+
+**On a Mac:** double-click `start.command`. It starts the server and opens Albedo in Chrome, or in Safari if Chrome is not installed. If Albedo is already running, it just opens the page.
+
+**On any system:** run this in the project folder, then open <http://localhost:4230>.
 
 ```bash
 python3 -m http.server 4230 --bind 127.0.0.1
 ```
 
-Then open <http://localhost:4230> in Chrome or Safari and turn on the camera. Browsers built into other apps often block the camera.
+`Address already in use` means something is already using port 4230, usually Albedo itself. Open <http://localhost:4230> to check.
+
+Use Chrome or Safari. Browsers built into other apps often block the camera.
 
 ## How a scan works
 
