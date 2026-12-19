@@ -42,7 +42,7 @@ Scanning starts by itself when something new is held still in front of the lens.
 | Set white | Uses a sheet of white paper to correct the camera's color cast |
 | Show camera | Shows the picture and the area being measured |
 | Copy palette | Copies every scan as CSS variables |
-| Full screen | Gives the object more light |
+| Full screen, or the F key | Gives the object more light. Opens by itself when the camera starts, if the browser allows it |
 
 ## Accuracy
 

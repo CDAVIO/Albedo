@@ -69,6 +69,14 @@ body[data-phase="lit"] footer, body[data-phase="dark"] footer, body[data-phase="
 .tools { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; }
 .tools button { padding: 5px 0; white-space: nowrap; }
 
+.fullpill {
+  position: fixed; top: var(--pad); left: var(--pad); display: flex; align-items: center; gap: 9px; padding: 10px 17px 10px 14px;
+  border-radius: 999px; font-size: 14px; font-weight: 500; background: rgba(255,255,255,.3); border: 1px solid rgba(255,255,255,.5);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); transition: background .2s, opacity .3s;
+}
+.fullpill:hover { background: rgba(255,255,255,.45); }
+.fullpill svg { width: 15px; height: 15px; }
+body[data-phase="lit"] .fullpill, body[data-phase="dark"] .fullpill, body[data-phase="reveal"] .fullpill { opacity: 0; pointer-events: none; }
 #view { position: fixed; top: var(--pad); right: var(--pad); width: 168px; aspect-ratio: 4/3; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255,255,255,.5); }
 #view video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 #view::after { content: ""; position: absolute; inset: 25%; border: 1.5px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
@@ -119,6 +127,9 @@ body[data-phase="lit"] #view, body[data-phase="dark"] #view, body[data-phase="re
 </main>
 
 <div class="toast" id="toast" role="status"></div>
+<button class="fullpill" id="fullpill" title="Full screen (F)" hidden>
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg>Full screen
+</button>
 <div id="view" class="off"><video id="cam" playsinline muted></video></div>
 
 <footer id="footer" hidden>
@@ -512,6 +523,7 @@ async function startCamera() {
       mode = 'intro'; $('intro').hidden = false; $('status').hidden = $('footer').hidden = true;
       $('view').classList.add('off'); phase('intro'); fail('The camera was disconnected. Turn it on again to continue.');
     });
+    goFull(true);
     enter('camera'); watch.empty = null; watch.misses = 0; watch.reset(1200);
   } catch (e) {
     fail(e.name === 'NotAllowedError' ? `Camera access is blocked in this browser. Allow it in the site settings, or open ${location.host} in Chrome or Safari.`
@@ -539,14 +551,23 @@ $('peek').onclick = () => {
   const off = $('view').classList.toggle('off');
   $('peek').textContent = off ? 'Show camera' : 'Hide camera'; $('peek').setAttribute('aria-pressed', String(!off));
 };
-if (document.documentElement.requestFullscreen) {
-  $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Full screen is not available'));
-  document.addEventListener('fullscreenchange', () => $('full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen');
-} else $('full').hidden = true;
+const canFull = !!document.fullscreenEnabled;
+function goFull(quiet) {
+  if (canFull && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => quiet || toast('Full screen is not available here'));
+}
+const toggleFull = () => document.fullscreenElement ? document.exitFullscreen() : goFull();
+function showFull() {
+  $('full').hidden = !canFull; $('fullpill').hidden = !canFull || !!document.fullscreenElement;
+  $('full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+}
+$('full').onclick = $('fullpill').onclick = toggleFull;
+document.addEventListener('fullscreenchange', () => { showFull(); watch.reset(1200); });
+showFull();
 $('stage').addEventListener('click', e => { if (mode !== 'intro' && !e.target.closest('button')) scan(true); });
 /* After a mouse click, hand the Space key back to the scanner. */
 addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
 addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'f' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && canFull) return void toggleFull();
   if (e.code !== 'Space' || e.repeat || mode === 'intro' || e.target.closest('button')) return;
   e.preventDefault(); scan(true);
 });
