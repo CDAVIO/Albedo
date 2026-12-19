@@ -16,7 +16,7 @@ Albedo is one HTML file with no dependencies. Browsers only allow camera access 
 python3 -m http.server 4230 --bind 127.0.0.1
 ```
 
-Then open <http://localhost:4230> and turn on the camera.
+Then open <http://localhost:4230> in Chrome or Safari and turn on the camera. Browsers built into other apps often block the camera.
 
 ## How a scan works
 
